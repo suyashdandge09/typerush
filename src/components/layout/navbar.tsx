@@ -11,7 +11,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Settings,
+  Sun,
   Swords,
   Trophy,
   User,
@@ -36,45 +38,48 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const { backendMode, isAuthenticated, profile, signOut } = useApp();
+  const { backendMode, isAuthenticated, profile, preferences, updatePreferences, signOut } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isLight = preferences.theme === 'light';
+  const toggleTheme = () => void updatePreferences({ theme: isLight ? 'dark' : 'light' });
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-violet-500/15 bg-[#06060b]/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-white/[0.07] bg-[#050508]/78 backdrop-blur-2xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         {/* Brand */}
         <Link href="/" className="flex items-center gap-2.5 group shrink-0">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 via-purple-600 to-blue-500 shadow-lg shadow-violet-500/30 group-hover:scale-105 transition">
-            <Zap className="h-5 w-5 text-white fill-white/20" />
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 via-purple-600 to-indigo-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_16px_-4px_rgba(124,58,237,0.75)] group-hover:scale-105 transition-transform">
+            <Zap className="h-4 w-4 text-white fill-white/25" />
           </span>
-          <div className="leading-none">
-            <span className="block text-lg font-extrabold tracking-tight text-white">
-              Type<span className="text-violet-400">Rush</span>
-            </span>
-            <span className="hidden sm:block text-[10px] uppercase tracking-[0.18em] text-slate-400">
-              Own Every Keystroke
-            </span>
-          </div>
+          <span className="text-[17px] font-bold tracking-[-0.025em] text-white">
+            Type<span className="text-violet-400">Rush</span>
+          </span>
         </Link>
 
-        {/* Desktop Nav */}
-        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1">
+        {/* Desktop Nav Pill */}
+        <nav
+          aria-label="Primary navigation"
+          className="hidden lg:flex items-center gap-0.5 rounded-full border border-white/[0.07] bg-white/[0.025] p-1"
+        >
           {NAV_LINKS.map((item) => {
-            const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  'relative flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition',
-                  active
-                    ? 'text-white bg-violet-500/15 border border-violet-500/30'
-                    : 'text-slate-400 hover:text-white hover:bg-white/5 border border-transparent'
+                  'relative rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors',
+                  active ? 'text-white' : 'text-zinc-400 hover:text-zinc-100'
                 )}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId="nav-active-pill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-white/[0.09] border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </Link>
             );
           })}
@@ -90,16 +95,31 @@ export function Navbar() {
 
           <Link
             href="/dashboard"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-white/5 transition"
+            className={cn(
+              'hidden sm:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition',
+              pathname === '/dashboard'
+                ? 'text-white bg-white/[0.08]'
+                : 'text-zinc-400 hover:text-white hover:bg-white/[0.05]'
+            )}
             title="Dashboard"
           >
-            <LayoutDashboard className="h-4 w-4 text-violet-400" />
+            <LayoutDashboard className="h-3.5 w-3.5 text-violet-400" />
             <span className="hidden md:inline">Dashboard</span>
           </Link>
 
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition cursor-pointer"
+            title={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+            aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+          >
+            {isLight ? <Moon className="h-4 w-4 text-violet-600" /> : <Sun className="h-4 w-4 text-amber-300" />}
+          </button>
+
           <Link
             href="/settings"
-            className="hidden sm:inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition"
+            className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition"
             title="Settings"
             aria-label="Settings"
           >
@@ -107,37 +127,37 @@ export function Navbar() {
           </Link>
 
           {isAuthenticated ? (
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-white/10">
               <Link
                 href="/profile"
-                className="flex items-center gap-2 rounded-xl border border-violet-500/25 bg-[#12121f] pl-1.5 pr-3 py-1 hover:border-violet-400/50 transition"
+                className="flex items-center gap-2 rounded-full border border-white/10 bg-[#101018] pl-1 pr-3 py-1 hover:border-violet-400/45 transition"
               >
                 <span
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-white"
+                  className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white"
                   style={{ backgroundColor: profile.avatarColor }}
                 >
                   {getInitials(profile.displayName)}
                 </span>
-                <div className="leading-tight">
-                  <span className="block text-xs font-semibold text-white max-w-[96px] truncate">
+                <div className="leading-none">
+                  <span className="block text-xs font-semibold text-white max-w-[92px] truncate">
                     {profile.displayName}
                   </span>
-                  <span className="block text-[10px] text-violet-300 font-mono">
+                  <span className="block text-[9px] text-violet-300 font-mono mt-0.5">
                     LVL {profile.level}
                   </span>
                 </div>
               </Link>
               <button
                 onClick={() => void signOut()}
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 transition cursor-pointer"
                 title="Sign out"
                 aria-label="Sign out"
               >
-                <LogOut className="h-4 w-4" />
+                <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
           ) : (
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1.5 pl-1 border-l border-white/10">
               <Link href="/login">
                 <Button variant="ghost" size="sm">
                   Log in
@@ -153,7 +173,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg border border-violet-500/20 text-slate-200 hover:bg-white/5 cursor-pointer"
+            className="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-zinc-200 hover:bg-white/[0.06] cursor-pointer"
             aria-label="Toggle navigation menu"
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -168,13 +188,13 @@ export function Navbar() {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="lg:hidden overflow-hidden border-t border-violet-500/15 bg-[#0a0a14]"
+            className="lg:hidden overflow-hidden border-t border-white/[0.07] bg-[#08080e]"
           >
             <div className="px-4 py-4 grid grid-cols-2 gap-2">
               <Link
                 href="/dashboard"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-slate-200 bg-white/[0.03] hover:bg-violet-500/15"
+                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-200 bg-white/[0.03] border border-white/[0.06] hover:border-violet-400/30"
               >
                 <LayoutDashboard className="h-4 w-4 text-violet-400" />
                 Dashboard
@@ -188,10 +208,10 @@ export function Navbar() {
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      'flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm transition',
+                      'flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm transition border',
                       active
-                        ? 'bg-violet-500/20 text-white border border-violet-500/35'
-                        : 'text-slate-300 bg-white/[0.03] hover:bg-violet-500/15'
+                        ? 'bg-violet-500/15 text-white border-violet-400/35'
+                        : 'text-zinc-300 bg-white/[0.03] border-white/[0.06] hover:border-violet-400/30'
                     )}
                   >
                     <Icon className="h-4 w-4 text-violet-400" />
@@ -202,7 +222,7 @@ export function Navbar() {
               <Link
                 href="/profile"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-slate-200 bg-white/[0.03] hover:bg-violet-500/15"
+                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-200 bg-white/[0.03] border border-white/[0.06]"
               >
                 <User className="h-4 w-4 text-violet-400" />
                 Profile
@@ -210,13 +230,21 @@ export function Navbar() {
               <Link
                 href="/settings"
                 onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-slate-200 bg-white/[0.03] hover:bg-violet-500/15"
+                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-200 bg-white/[0.03] border border-white/[0.06]"
               >
                 <Settings className="h-4 w-4 text-violet-400" />
                 Settings
               </Link>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="col-span-2 flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm text-zinc-200 bg-white/[0.03] border border-white/[0.06] cursor-pointer"
+              >
+                {isLight ? <Moon className="h-4 w-4 text-violet-600" /> : <Sun className="h-4 w-4 text-amber-300" />}
+                {isLight ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+              </button>
             </div>
-            <div className="px-4 pb-4 flex gap-2 border-t border-white/5 pt-3">
+            <div className="px-4 pb-4 flex gap-2 border-t border-white/[0.06] pt-3">
               {isAuthenticated ? (
                 <Button variant="danger" size="sm" className="w-full" onClick={() => void signOut()}>
                   <LogOut className="h-4 w-4" />

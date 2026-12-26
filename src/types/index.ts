@@ -80,6 +80,7 @@ export interface TypingTestRecord {
 }
 
 export interface UserPreferences {
+  theme: 'dark' | 'light';
   soundEnabled: boolean;
   soundVolume: number; // 0..1
   showVirtualKeyboard: boolean;
@@ -237,6 +238,7 @@ export interface RaceRoom {
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
+  theme: 'dark',
   soundEnabled: true,
   soundVolume: 0.35,
   showVirtualKeyboard: true,

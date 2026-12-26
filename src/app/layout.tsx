@@ -71,14 +71,33 @@ export const viewport: Viewport = {
   themeColor: '#06060b',
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var raw = localStorage.getItem('typerush_preferences_v1');
+    var theme = raw ? (JSON.parse(raw).theme || 'dark') : 'dark';
+    var root = document.documentElement;
+    root.classList.remove('light', 'dark');
+    root.classList.add(theme === 'light' ? 'light' : 'dark');
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} dark`}>
-      <body className="font-sans antialiased text-slate-50 bg-[#06060b] selection:bg-violet-500/35 selection:text-white">
+    <html
+      lang="en"
+      className={`${inter.variable} ${jetbrainsMono.variable} dark`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="font-sans antialiased text-slate-50 bg-[#050508] selection:bg-violet-500/35 selection:text-white transition-colors duration-200">
         <AppProvider>
           <AppShell>{children}</AppShell>
         </AppProvider>

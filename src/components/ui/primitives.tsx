@@ -19,14 +19,14 @@ export function Button({
   ...props
 }: ButtonProps) {
   const variants = {
-    primary: 'btn-primary-gradient text-white font-semibold',
+    primary: 'btn-primary-gradient text-white font-semibold tracking-[-0.01em]',
     secondary:
-      'bg-[#171728] text-slate-100 border border-violet-500/25 hover:border-violet-400/50 hover:bg-[#1e1e33]',
+      'bg-[#13131d] text-zinc-100 border border-white/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:border-white/20 hover:bg-[#191926]',
     outline:
-      'bg-transparent text-slate-200 border border-slate-700/80 hover:border-violet-400/50 hover:text-white hover:bg-violet-500/10',
-    ghost: 'bg-transparent text-slate-300 hover:text-white hover:bg-white/5',
+      'bg-transparent text-zinc-200 border border-white/12 hover:border-violet-400/45 hover:text-white hover:bg-violet-500/8',
+    ghost: 'bg-transparent text-zinc-400 hover:text-white hover:bg-white/[0.06]',
     danger:
-      'bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 hover:text-rose-200',
+      'bg-rose-500/12 text-rose-300 border border-rose-500/25 hover:bg-rose-500/20 hover:text-rose-200',
   };
 
   const sizes = {
@@ -82,17 +82,17 @@ export function Badge({
   className?: string;
 }) {
   const styles = {
-    violet: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
-    blue: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
-    green: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-    neutral: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+    violet: 'bg-violet-500/12 text-violet-200 border-violet-400/25',
+    blue: 'bg-blue-500/12 text-blue-200 border-blue-400/25',
+    green: 'bg-emerald-500/12 text-emerald-200 border-emerald-400/25',
+    amber: 'bg-amber-500/12 text-amber-200 border-amber-400/25',
+    rose: 'bg-rose-500/12 text-rose-200 border-rose-400/25',
+    neutral: 'bg-white/[0.05] text-zinc-300 border-white/10',
   };
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border',
+        'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium tracking-wide border',
         styles[variant],
         className
       )}

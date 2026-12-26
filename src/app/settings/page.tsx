@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Download, Keyboard, Palette, Shield, Trash2, Volume2 } from 'lucide-react';
+import { Download, Keyboard, Moon, Palette, Shield, Sun, Trash2, Volume2 } from 'lucide-react';
 import { useApp } from '@/components/providers/app-provider';
 import { exportLocalDataJson, resetAllLocalData } from '@/lib/local-store';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -65,6 +65,53 @@ export default function SettingsPage() {
           Tune audio feedback, caret style, typography, accessibility, and account controls.
         </p>
       </div>
+
+      {/* Appearance (Dark / Light Mode) */}
+      <Card className="p-6 space-y-4">
+        <h2 className="text-base font-semibold text-white flex items-center gap-2">
+          <Palette className="h-4 w-4 text-violet-400" />
+          Appearance
+        </h2>
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => void updatePreferences({ theme: 'dark' })}
+            className={cn(
+              'flex items-center gap-3 rounded-xl border p-4 text-left transition cursor-pointer',
+              preferences.theme !== 'light'
+                ? 'border-violet-400 bg-violet-500/15'
+                : 'border-white/10 bg-[#0b0b14] hover:border-violet-400/40'
+            )}
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0d0d16] border border-white/10 text-amber-300">
+              <Moon className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-white">Dark Mode</p>
+              <p className="text-[11px] text-slate-400">Deep obsidian &amp; violet</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void updatePreferences({ theme: 'light' })}
+            className={cn(
+              'flex items-center gap-3 rounded-xl border p-4 text-left transition cursor-pointer',
+              preferences.theme === 'light'
+                ? 'border-violet-500 bg-violet-500/15'
+                : 'border-white/10 bg-[#0b0b14] hover:border-violet-400/40'
+            )}
+          >
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white border border-slate-200 text-violet-600">
+              <Sun className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-white">Light Mode</p>
+              <p className="text-[11px] text-slate-400">Crisp daylight canvas</p>
+            </div>
+          </button>
+        </div>
+      </Card>
 
       {/* Typing Display */}
       <Card className="p-6 space-y-5">

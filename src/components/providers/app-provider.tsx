@@ -187,6 +187,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refreshData();
   }, [refreshData]);
 
+  // Sync light/dark theme class on <html>
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    const mode = preferences.theme === 'light' ? 'light' : 'dark';
+    root.classList.remove('light', 'dark');
+    root.classList.add(mode);
+  }, [preferences.theme]);
+
   useEffect(() => {
     if (backendMode !== 'supabase') return;
     const supabase = getSupabaseBrowserClient();
