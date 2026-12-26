@@ -8,6 +8,7 @@ import {
   calculateGrossWpm,
   calculateNetWpm,
   computeMetrics,
+  diffTypedInput,
   evaluateTypedText,
   isPrintableTypingKey,
   validatePlausibleMetrics,
@@ -77,6 +78,28 @@ describe('TypeRush Typing Engine', () => {
     assert.equal(isPrintableTypingKey({ key: 'c', ctrlKey: true }), false);
     assert.equal(isPrintableTypingKey({ key: 'v', metaKey: true }), false);
     assert.equal(isPrintableTypingKey({ key: 'f', altKey: true }), false);
+    assert.equal(isPrintableTypingKey({ key: 'Unidentified' }), false);
+    assert.equal(isPrintableTypingKey({ key: 'Process' }), false);
+    assert.equal(isPrintableTypingKey({ key: 'a', isComposing: true }), false);
+  });
+
+  it('diffs mobile soft keyboard IME input accurately', () => {
+    const single = diffTypedInput('he', 'hel', 10);
+    assert.equal(single.kind, 'insert');
+    assert.equal(single.inserted, 'l');
+
+    const swipe = diffTypedInput('hello ', 'hello world', 20);
+    assert.equal(swipe.kind, 'insert');
+    assert.equal(swipe.inserted, 'world');
+
+    const del = diffTypedInput('hello', 'hell', 20);
+    assert.equal(del.kind, 'delete');
+    assert.equal(del.deletedCount, 1);
+
+    const replace = diffTypedInput('hte', 'the', 20);
+    assert.equal(replace.kind, 'replace');
+    assert.equal(replace.startIndex, 0);
+    assert.equal(replace.inserted, 'the');
   });
 
   it('rejects implausible anti-cheat submissions', () => {

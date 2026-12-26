@@ -25,6 +25,7 @@ import { getPassageForMode } from '@/lib/passages';
 import { playKeySound } from '@/lib/sound';
 import {
   computeMetrics,
+  diffTypedInput,
   evaluateTypedText,
   isPrintableTypingKey,
   round2,
@@ -102,6 +103,7 @@ export function TypingArena({
   const [lastKey, setLastKey] = useState<{ key: string; code?: string; status: 'correct' | 'error' } | null>(null);
   const [pressedCodes, setPressedCodes] = useState<Set<string>>(new Set());
   const [activeModifiers, setActiveModifiers] = useState({ shift: false, ctrl: false, alt: false });
+  const [isInputFocused, setIsInputFocused] = useState(false);
 
   const [finalResult, setFinalResult] = useState<{
     metrics: TypingMetrics;
@@ -509,14 +511,100 @@ export function TypingArena({
     hiddenInputRef.current?.focus();
   };
 
-  // Process actual physical keystrokes cleanly
+  // Unified character insertion handler (shared by physical keyboards, mobile soft keyboards & virtual keys)
+  const applyInsertedChars = (rawChars: string, keyCode?: string) => {
+    if (!rawChars || status === 'finished' || status === 'paused' || isLoadingPassage || !targetText) {
+      return;
+    }
+
+    let nextTyped = typedText;
+    let nextTotal = totalKeystrokes;
+    let nextCorrect = correctKeystrokes;
+    let nextIncorrect = incorrectKeystrokes;
+    let nextLives = livesLeft;
+    let nextErrors: Record<string, number> | null = null;
+    let lastFeedback: { key: string; code?: string; status: 'correct' | 'error' } | null = null;
+    let lastSound: 'correct' | 'space' | 'error' | null = null;
+    let hitSurvivalLimit = false;
+
+    for (const inputChar of rawChars) {
+      const idx = nextTyped.length;
+      if (idx >= targetText.length) break;
+
+      const expectedChar = targetText[idx];
+      const isCorrect = inputChar === expectedChar;
+      nextTyped += inputChar;
+      nextTotal += 1;
+
+      if (isCorrect) {
+        nextCorrect += 1;
+        lastFeedback = { key: inputChar, code: keyCode, status: 'correct' };
+        lastSound = inputChar === ' ' ? 'space' : 'correct';
+      } else {
+        nextIncorrect += 1;
+        lastFeedback = { key: inputChar, code: keyCode, status: 'error' };
+        lastSound = 'error';
+        if (!nextErrors) nextErrors = { ...keyErrors };
+        const errKey = expectedChar.toLowerCase();
+        nextErrors[errKey] = (nextErrors[errKey] ?? 0) + 1;
+
+        if (mode === 'survival') {
+          nextLives = Math.max(0, nextLives - 1);
+          if (nextLives === 0) {
+            hitSurvivalLimit = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (nextTyped.length === typedText.length) return;
+
+    // Start countdown strictly on the first valid typed character
+    if (status === 'idle') {
+      setStatus('running');
+      startTimerLoop();
+    }
+
+    setTypedText(nextTyped);
+    setTotalKeystrokes(nextTotal);
+    setCorrectKeystrokes(nextCorrect);
+    setIncorrectKeystrokes(nextIncorrect);
+    if (nextErrors) setKeyErrors(nextErrors);
+    if (lastFeedback) setLastKey(lastFeedback);
+    if (mode === 'survival') setLivesLeft(nextLives);
+
+    if (preferences.soundEnabled && lastSound) {
+      playKeySound(lastSound, preferences.soundVolume);
+    }
+
+    if (hitSurvivalLimit || nextTyped.length >= targetText.length) {
+      window.setTimeout(() => void finishTest(), 20);
+    }
+  };
+
+  const applyBackspace = (deleteWord = false) => {
+    if (typedText.length === 0) return;
+    if (deleteWord) {
+      const trimmed = typedText.trimEnd();
+      const lastSpace = trimmed.lastIndexOf(' ');
+      setTypedText(lastSpace >= 0 ? trimmed.slice(0, lastSpace + 1) : '');
+    } else {
+      setTypedText((prev) => prev.slice(0, -1));
+    }
+    setLastKey({ key: 'Backspace', code: 'Backspace', status: 'correct' });
+  };
+
+  // Process physical keyboard events (desktop) — ignores IME / Unidentified so onChange handles mobile cleanly
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     setActiveModifiers({ shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey });
-    setPressedCodes((prev) => {
-      const next = new Set(prev);
-      next.add(e.code);
-      return next;
-    });
+    if (e.code) {
+      setPressedCodes((prev) => {
+        const next = new Set(prev);
+        next.add(e.code);
+        return next;
+      });
+    }
 
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -534,68 +622,90 @@ export function TypingArena({
 
     if (e.key === 'Backspace') {
       e.preventDefault();
-      if (typedText.length === 0) return;
-      if (e.ctrlKey || e.metaKey) {
-        // Delete previous word
-        const trimmed = typedText.trimEnd();
-        const lastSpace = trimmed.lastIndexOf(' ');
-        setTypedText(lastSpace >= 0 ? trimmed.slice(0, lastSpace + 1) : '');
-      } else {
-        setTypedText((prev) => prev.slice(0, -1));
-      }
+      applyBackspace(e.ctrlKey || e.metaKey);
+      return;
+    }
+
+    if (
+      !isPrintableTypingKey({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isComposing: e.nativeEvent.isComposing,
+      })
+    ) {
+      return;
+    }
+
+    e.preventDefault();
+    const inputChar = e.key === 'Enter' ? '\n' : e.key;
+    applyInsertedChars(inputChar, e.code);
+  };
+
+  // Handles Android (Gboard, Samsung Keyboard) & iOS (Safari/WebKit) soft keyboard input
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (status === 'finished' || status === 'paused' || isLoadingPassage || !targetText) return;
+    const diff = diffTypedInput(typedText, e.target.value, targetText.length);
+    if (diff.kind === 'noop') return;
+
+    if (diff.kind === 'delete') {
+      setTypedText(diff.nextValue);
       setLastKey({ key: 'Backspace', code: 'Backspace', status: 'correct' });
       return;
     }
 
-    if (!isPrintableTypingKey(e)) return;
+    if (diff.kind === 'insert') {
+      applyInsertedChars(diff.inserted);
+      return;
+    }
 
-    e.preventDefault();
-    const inputChar = e.key === 'Enter' ? '\n' : e.key;
-    const currentIndex = typedText.length;
-    if (currentIndex >= targetText.length) return;
-
-    // Start countdown strictly on the first valid typed character
+    // Autocorrect / mid-buffer replacement
     if (status === 'idle') {
       setStatus('running');
       startTimerLoop();
     }
-
-    const expectedChar = targetText[currentIndex];
-    const isCorrect = inputChar === expectedChar;
-
-    setTypedText((prev) => prev + inputChar);
-    setTotalKeystrokes((prev) => prev + 1);
-
-    if (isCorrect) {
-      setCorrectKeystrokes((prev) => prev + 1);
-      setLastKey({ key: inputChar, code: e.code, status: 'correct' });
-      if (preferences.soundEnabled) {
-        playKeySound(inputChar === ' ' ? 'space' : 'correct', preferences.soundVolume);
-      }
-    } else {
-      setIncorrectKeystrokes((prev) => prev + 1);
-      setLastKey({ key: inputChar, code: e.code, status: 'error' });
-      setKeyErrors((prev) => ({
-        ...prev,
-        [expectedChar.toLowerCase()]: (prev[expectedChar.toLowerCase()] ?? 0) + 1,
-      }));
-      if (preferences.soundEnabled) {
-        playKeySound('error', preferences.soundVolume);
-      }
-
-      if (mode === 'survival') {
-        const nextLives = Math.max(0, livesLeft - 1);
-        setLivesLeft(nextLives);
-        if (nextLives === 0) {
-          window.setTimeout(() => void finishTest(), 20);
-          return;
+    const nextErrors = { ...keyErrors };
+    let addedCorrect = 0;
+    let addedIncorrect = 0;
+    for (let i = 0; i < diff.inserted.length; i++) {
+      const expectedChar = targetText[diff.startIndex + i];
+      if (diff.inserted[i] === expectedChar) {
+        addedCorrect++;
+      } else {
+        addedIncorrect++;
+        if (expectedChar) {
+          const errKey = expectedChar.toLowerCase();
+          nextErrors[errKey] = (nextErrors[errKey] ?? 0) + 1;
         }
       }
     }
-
-    // Complete automatically if passage ends
-    if (currentIndex + 1 >= targetText.length) {
+    setTypedText(diff.nextValue);
+    setTotalKeystrokes((prev) => prev + diff.inserted.length);
+    if (addedCorrect > 0) setCorrectKeystrokes((prev) => prev + addedCorrect);
+    if (addedIncorrect > 0) {
+      setIncorrectKeystrokes((prev) => prev + addedIncorrect);
+      setKeyErrors(nextErrors);
+    }
+    const lastCh = diff.inserted[diff.inserted.length - 1];
+    if (lastCh) {
+      setLastKey({
+        key: lastCh,
+        status: lastCh === targetText[diff.nextValue.length - 1] ? 'correct' : 'error',
+      });
+    }
+    if (diff.nextValue.length >= targetText.length) {
       window.setTimeout(() => void finishTest(), 20);
+    }
+  };
+
+  // Handles direct taps on the on-screen virtual keyboard (works on touch screens too)
+  const handleVirtualKeyPress = (key: string, code: string) => {
+    if (status === 'finished' || status === 'paused' || isLoadingPassage || !targetText) return;
+    if (key === 'Backspace') {
+      applyBackspace(false);
+    } else {
+      applyInsertedChars(key, code);
     }
   };
 
@@ -927,6 +1037,9 @@ export function TypingArena({
                 ? 'Paused — click Resume or press Pause'
                 : 'Tab to restart • Esc to pause'}
             </span>
+            {!isInputFocused && status === 'idle' && (
+              <span className="sm:hidden text-violet-300 font-medium">• Tap text to type</span>
+            )}
           </div>
           {backendMode === 'supabase' && isAuthenticated && mode !== 'custom' && (
             <Badge variant="green">
@@ -938,23 +1051,32 @@ export function TypingArena({
 
         <ProgressBar value={progressPct} max={100} className="mb-5" />
 
-        {/* Hidden input capturing physical keyboard & mobile soft keyboard cleanly */}
+        {/* Hidden input capturing physical keyboards AND Android/iOS soft keyboards */}
         <textarea
           ref={hiddenInputRef}
           aria-label="Typing input field"
           value={typedText}
-          onChange={() => {}}
+          onChange={handleChange}
           onKeyDown={handleKeyDown}
           onKeyUp={handleKeyUp}
+          onFocus={() => setIsInputFocused(true)}
           onBlur={() => {
+            setIsInputFocused(false);
             setPressedCodes(new Set());
             setActiveModifiers({ shift: false, ctrl: false, alt: false });
           }}
-          autoCapitalize="off"
+          inputMode="text"
+          enterKeyHint="done"
+          autoCapitalize="none"
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
-          className="absolute inset-0 h-full w-full opacity-0 cursor-text resize-none"
+          data-gramm="false"
+          disabled={status === 'paused' || status === 'finished'}
+          className={cn(
+            'absolute inset-0 z-[5] h-full w-full opacity-0 text-[16px] cursor-text resize-none',
+            (status === 'paused' || status === 'finished') && 'pointer-events-none'
+          )}
         />
 
         {/* Character Display */}
@@ -1060,13 +1182,14 @@ export function TypingArena({
         </div>
       </Card>
 
-      {/* Interactive Virtual Keyboard */}
+      {/* Interactive Virtual Keyboard (highlights physical keys & accepts taps on mobile) */}
       {preferences.showVirtualKeyboard && (
         <VirtualKeyboard
           targetChar={targetChar}
           lastKey={lastKey}
           pressedCodes={pressedCodes}
           activeModifiers={activeModifiers}
+          onKeyPress={handleVirtualKeyPress}
         />
       )}
     </div>

@@ -163,18 +163,77 @@ export function computeMetrics(params: {
 }
 
 /**
- * Filter out non-typing modifier keys, function keys, navigation keys, and shortcuts.
+ * Filter out non-typing modifier keys, function keys, navigation keys, IME markers, and shortcuts.
  */
 export function isPrintableTypingKey(event: {
   key: string;
   ctrlKey?: boolean;
   metaKey?: boolean;
   altKey?: boolean;
+  isComposing?: boolean;
 }): boolean {
+  if (event.isComposing) return false;
   if (event.ctrlKey || event.metaKey || event.altKey) return false;
+  if (event.key === 'Unidentified' || event.key === 'Process' || event.key === 'Dead') return false;
   if (event.key === 'Enter') return true;
   if (event.key.length === 1) return true;
   return false;
+}
+
+/**
+ * Compute diff between previous and next input values for mobile soft keyboards
+ * (Android Gboard / Samsung Keyboard / iOS Safari IME) where keydown sends "Unidentified"
+ * and text changes arrive through onChange/input events.
+ */
+export function diffTypedInput(
+  prev: string,
+  rawNext: string,
+  maxLength: number
+): {
+  kind: 'noop' | 'delete' | 'insert' | 'replace';
+  nextValue: string;
+  inserted: string;
+  startIndex: number;
+  deletedCount: number;
+} {
+  const normalizedNext = rawNext.replace(/\r\n?/g, '\n');
+  const clampedNext = normalizedNext.slice(0, Math.max(0, maxLength));
+
+  if (clampedNext === prev) {
+    return { kind: 'noop', nextValue: prev, inserted: '', startIndex: prev.length, deletedCount: 0 };
+  }
+
+  // Fast path: pure append (normal single-char or swipe-typed word)
+  if (clampedNext.startsWith(prev)) {
+    const inserted = clampedNext.slice(prev.length);
+    return { kind: 'insert', nextValue: clampedNext, inserted, startIndex: prev.length, deletedCount: 0 };
+  }
+
+  // Fast path: pure backspace from end
+  if (prev.startsWith(clampedNext)) {
+    return {
+      kind: 'delete',
+      nextValue: clampedNext,
+      inserted: '',
+      startIndex: clampedNext.length,
+      deletedCount: prev.length - clampedNext.length,
+    };
+  }
+
+  // General case: autocorrect or mid-buffer replacement
+  let prefixLen = 0;
+  const minLen = Math.min(prev.length, clampedNext.length);
+  while (prefixLen < minLen && prev[prefixLen] === clampedNext[prefixLen]) {
+    prefixLen++;
+  }
+  const inserted = clampedNext.slice(prefixLen);
+  return {
+    kind: inserted.length > 0 ? 'replace' : 'delete',
+    nextValue: clampedNext,
+    inserted,
+    startIndex: prefixLen,
+    deletedCount: Math.max(0, prev.length - prefixLen),
+  };
 }
 
 export function round2(value: number): number {

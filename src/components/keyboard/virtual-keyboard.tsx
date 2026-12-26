@@ -105,6 +105,7 @@ export interface VirtualKeyboardProps {
   pressedCodes?: Set<string>;
   activeModifiers?: { shift?: boolean; ctrl?: boolean; alt?: boolean };
   compact?: boolean;
+  onKeyPress?: (key: string, code: string) => void;
 }
 
 export function VirtualKeyboard({
@@ -113,21 +114,50 @@ export function VirtualKeyboard({
   pressedCodes,
   activeModifiers,
   compact = false,
+  onKeyPress,
 }: VirtualKeyboardProps) {
   const targetNeedsShift = useMemo(() => needsShift(targetChar), [targetChar]);
-  const showShiftActive = Boolean(activeModifiers?.shift);
+  const [touchShift, setTouchShift] = React.useState(false);
+  const showShiftActive = Boolean(activeModifiers?.shift || touchShift);
+
+  const handleVirtualPress = (e: React.PointerEvent<HTMLButtonElement>, keyDef: KeyDef) => {
+    if (!onKeyPress) return;
+    e.preventDefault();
+    if (keyDef.code.startsWith('Shift')) {
+      setTouchShift((prev) => !prev);
+      return;
+    }
+    if (keyDef.code === 'Backspace') {
+      onKeyPress('Backspace', 'Backspace');
+      return;
+    }
+    if (keyDef.code === 'Space') {
+      onKeyPress(' ', 'Space');
+      return;
+    }
+    if (keyDef.code === 'Enter') {
+      onKeyPress('\n', 'Enter');
+      return;
+    }
+    if (keyDef.isModifier) return;
+    const output = showShiftActive
+      ? keyDef.shiftLabel ?? keyDef.label.toUpperCase()
+      : keyDef.label;
+    onKeyPress(output, keyDef.code);
+    if (touchShift) setTouchShift(false);
+  };
 
   return (
     <div
       aria-label="Interactive QWERTY keyboard"
       className={cn(
-        'w-full max-w-4xl mx-auto select-none rounded-2xl border border-violet-500/15 bg-[#0b0b14]/90 p-2 sm:p-3 shadow-inner',
-        compact && 'p-2'
+        'w-full max-w-4xl mx-auto select-none rounded-2xl border border-violet-500/15 bg-[#0b0b14]/90 p-1.5 sm:p-3 shadow-inner overflow-x-auto touch-manipulation',
+        compact && 'p-1.5 sm:p-2'
       )}
     >
-      <div className="flex flex-col gap-1.5 sm:gap-2">
+      <div className="flex flex-col gap-1 sm:gap-2 min-w-[300px]">
         {KEY_ROWS.map((row, rowIdx) => (
-          <div key={rowIdx} className="flex gap-1 sm:gap-1.5 w-full">
+          <div key={rowIdx} className="flex gap-[3px] sm:gap-1.5 w-full">
             {row.map((keyDef) => {
               const isTarget =
                 charMatchesKey(targetChar, keyDef) ||
@@ -151,14 +181,20 @@ export function VirtualKeyboard({
               const isHomeRowAnchor = keyDef.code === 'KeyF' || keyDef.code === 'KeyJ';
 
               return (
-                <div
+                <button
+                  type="button"
                   key={keyDef.code}
+                  tabIndex={-1}
+                  aria-label={keyDef.label === 'Space' ? 'Space' : keyDef.label}
+                  onPointerDown={(e) => handleVirtualPress(e, keyDef)}
                   className={cn(
-                    'relative flex flex-col items-center justify-center rounded-lg border font-mono transition-all duration-100',
+                    'relative flex flex-col items-center justify-center rounded-md sm:rounded-lg border font-mono transition-all duration-100 min-w-0 px-0.5',
                     keyDef.width ?? 'flex-1',
-                    compact ? 'h-8 text-[10px] sm:text-xs' : 'h-9 sm:h-11 text-[11px] sm:text-sm',
+                    compact ? 'h-8 text-[9px] sm:text-xs' : 'h-9 sm:h-11 text-[10px] sm:text-sm',
                     'bg-[#131322] border-white/[0.08] text-slate-300',
-                    keyDef.isModifier && 'bg-[#0f0f1c] text-slate-400 text-[10px] sm:text-[11px]',
+                    keyDef.isModifier && 'bg-[#0f0f1c] text-slate-400 text-[8px] sm:text-[11px]',
+                    onKeyPress && 'active:scale-95 active:bg-violet-500/35 cursor-pointer',
+                    !onKeyPress && 'cursor-default',
                     isTarget &&
                       'border-violet-400/85 bg-violet-500/20 text-white shadow-[0_0_16px_-4px_rgba(139,92,246,0.75)]',
                     lastCorrect &&
@@ -174,13 +210,17 @@ export function VirtualKeyboard({
                       {keyDef.shiftLabel}
                     </span>
                   )}
-                  <span className={cn('leading-none', !keyDef.isModifier && 'uppercase')}>
-                    {keyDef.label === 'Space' ? 'SPACE' : keyDef.label}
+                  <span className={cn('leading-none truncate max-w-full', !keyDef.isModifier && 'uppercase')}>
+                    {keyDef.label === 'Space'
+                      ? 'SPACE'
+                      : keyDef.code === 'ShiftLeft' || keyDef.code === 'ShiftRight'
+                      ? '⇧'
+                      : keyDef.label}
                   </span>
                   {isHomeRowAnchor && (
                     <span className="absolute bottom-1 h-[2px] w-2.5 rounded-full bg-violet-400/70" />
                   )}
-                </div>
+                </button>
               );
             })}
           </div>

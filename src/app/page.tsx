@@ -21,7 +21,13 @@ import {
   FileCode2,
 } from 'lucide-react';
 import { GAME_MODE_LIST } from '@/lib/game-modes';
-import { calculateAccuracy, calculateNetWpm, evaluateTypedText, isPrintableTypingKey } from '@/lib/typing-engine';
+import {
+  calculateAccuracy,
+  calculateNetWpm,
+  diffTypedInput,
+  evaluateTypedText,
+  isPrintableTypingKey,
+} from '@/lib/typing-engine';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 
@@ -50,23 +56,59 @@ export default function LandingPage() {
   const wpm = startedAt ? calculateNetWpm(typed.length, evaluated.uncorrectedErrors, Math.max(500, elapsedMs)) : 0;
   const acc = calculateAccuracy(correctKeys, keystrokes);
 
+  const applyDemoInsert = (inserted: string) => {
+    if (!inserted || finishedAt) return;
+    const now = Date.now();
+    if (!startedAt) setStartedAt(now);
+    let nextTyped = typed;
+    let addedKeys = 0;
+    let addedCorrect = 0;
+    for (const rawCh of inserted) {
+      if (nextTyped.length >= DEMO_TEXT.length) break;
+      const ch = rawCh === '\n' ? ' ' : rawCh;
+      if (ch === DEMO_TEXT[nextTyped.length]) addedCorrect++;
+      addedKeys++;
+      nextTyped += ch;
+    }
+    if (addedKeys === 0) return;
+    setTyped(nextTyped);
+    setKeystrokes((k) => k + addedKeys);
+    if (addedCorrect > 0) setCorrectKeys((c) => c + addedCorrect);
+    if (nextTyped.length >= DEMO_TEXT.length) setFinishedAt(now);
+  };
+
   const handleDemoKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Backspace') {
       e.preventDefault();
       setTyped((p) => p.slice(0, -1));
       return;
     }
-    if (!isPrintableTypingKey(e) || finishedAt) return;
+    if (!isPrintableTypingKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }) || finishedAt) return;
     e.preventDefault();
-    if (typed.length >= DEMO_TEXT.length) return;
-    const now = Date.now();
-    if (!startedAt) setStartedAt(now);
-    const ch = e.key === 'Enter' ? ' ' : e.key;
-    const ok = ch === DEMO_TEXT[typed.length];
-    setTyped((p) => p + ch);
-    setKeystrokes((k) => k + 1);
-    if (ok) setCorrectKeys((c) => c + 1);
-    if (typed.length + 1 >= DEMO_TEXT.length) setFinishedAt(now);
+    applyDemoInsert(e.key === 'Enter' ? ' ' : e.key);
+  };
+
+  // Handles Android/iOS soft keyboards where keydown sends "Unidentified"
+  const handleDemoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (finishedAt) return;
+    const diff = diffTypedInput(typed, e.target.value, DEMO_TEXT.length);
+    if (diff.kind === 'noop') return;
+    if (diff.kind === 'delete') {
+      setTyped(diff.nextValue);
+      return;
+    }
+    if (diff.kind === 'insert') {
+      applyDemoInsert(diff.inserted);
+      return;
+    }
+    setTyped(diff.nextValue);
+    setKeystrokes((k) => k + diff.inserted.length);
+    let ok = 0;
+    for (let i = 0; i < diff.inserted.length; i++) {
+      if (diff.inserted[i] === DEMO_TEXT[diff.startIndex + i]) ok++;
+    }
+    if (ok > 0) setCorrectKeys((c) => c + ok);
+    if (diff.nextValue.length >= DEMO_TEXT.length) setFinishedAt(Date.now());
   };
 
   const resetDemo = () => {
@@ -157,12 +199,15 @@ export default function LandingPage() {
                 ref={inputRef}
                 aria-label="Quick demo typing test"
                 value={typed}
-                onChange={() => {}}
+                onChange={handleDemoChange}
                 onKeyDown={handleDemoKeyDown}
+                inputMode="text"
+                enterKeyHint="done"
+                autoCapitalize="none"
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
-                className="absolute inset-0 opacity-0 cursor-text"
+                className="absolute inset-0 z-[5] h-full w-full opacity-0 text-[16px] cursor-text"
               />
 
               <p className="font-mono text-lg sm:text-2xl leading-relaxed tracking-wide select-none pointer-events-none">

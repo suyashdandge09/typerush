@@ -16,7 +16,13 @@ import type { DifficultyLevel, RaceParticipant, RaceRoom } from '@/types';
 import { getPassageForMode } from '@/lib/passages';
 import { recordLocalRaceResult } from '@/lib/local-store';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { calculateAccuracy, calculateNetWpm, evaluateTypedText, isPrintableTypingKey } from '@/lib/typing-engine';
+import {
+  calculateAccuracy,
+  calculateNetWpm,
+  diffTypedInput,
+  evaluateTypedText,
+  isPrintableTypingKey,
+} from '@/lib/typing-engine';
 import { generateRoomCode, cn, getInitials } from '@/lib/utils';
 import { useApp } from '@/components/providers/app-provider';
 import { Badge, Button, Card, EmptyState, ProgressBar } from '@/components/ui/primitives';
@@ -282,24 +288,8 @@ export default function MultiplayerPage() {
     }
   };
 
-  const handleRaceKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+  const applyRaceUpdate = async (nextTyped: string, nextKeys: number, nextCorrect: number) => {
     if (!activeRoom || activeRoom.status !== 'racing' || finished) return;
-    if (e.key === 'Backspace') {
-      e.preventDefault();
-      setTypedText((p) => p.slice(0, -1));
-      return;
-    }
-    if (!isPrintableTypingKey(e)) return;
-    e.preventDefault();
-
-    const ch = e.key === 'Enter' ? '\n' : e.key;
-    if (typedText.length >= activeRoom.passageText.length) return;
-
-    const nextTyped = typedText + ch;
-    const expected = activeRoom.passageText[typedText.length];
-    const nextKeys = keystrokes + 1;
-    const nextCorrect = correctKeys + (ch === expected ? 1 : 0);
-
     setTypedText(nextTyped);
     setKeystrokes(nextKeys);
     setCorrectKeys(nextCorrect);
@@ -375,6 +365,48 @@ export default function MultiplayerPage() {
         }
       }
     }
+  };
+
+  const handleRaceKeyDown = async (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (!activeRoom || activeRoom.status !== 'racing' || finished) return;
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      setTypedText((p) => p.slice(0, -1));
+      return;
+    }
+    if (
+      !isPrintableTypingKey({
+        key: e.key,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        isComposing: e.nativeEvent.isComposing,
+      })
+    ) {
+      return;
+    }
+    e.preventDefault();
+
+    const ch = e.key === 'Enter' ? '\n' : e.key;
+    if (typedText.length >= activeRoom.passageText.length) return;
+    const expected = activeRoom.passageText[typedText.length];
+    await applyRaceUpdate(typedText + ch, keystrokes + 1, correctKeys + (ch === expected ? 1 : 0));
+  };
+
+  // Handles Android/iOS soft keyboards where keydown sends "Unidentified"
+  const handleRaceChange = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    if (!activeRoom || activeRoom.status !== 'racing' || finished) return;
+    const diff = diffTypedInput(typedText, e.target.value, activeRoom.passageText.length);
+    if (diff.kind === 'noop') return;
+    if (diff.kind === 'delete') {
+      setTypedText(diff.nextValue);
+      return;
+    }
+    let addedCorrect = 0;
+    for (let i = 0; i < diff.inserted.length; i++) {
+      if (diff.inserted[i] === activeRoom.passageText[diff.startIndex + i]) addedCorrect++;
+    }
+    await applyRaceUpdate(diff.nextValue, keystrokes + diff.inserted.length, correctKeys + addedCorrect);
   };
 
   const standings = useMemo<RaceParticipant[]>(() => {
@@ -676,12 +708,17 @@ export default function MultiplayerPage() {
                   ref={inputRef}
                   aria-label="Race typing input"
                   value={typedText}
-                  onChange={() => {}}
+                  onChange={(e) => void handleRaceChange(e)}
                   onKeyDown={(e) => void handleRaceKeyDown(e)}
+                  inputMode="text"
+                  enterKeyHint="done"
+                  autoCapitalize="none"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="absolute inset-0 opacity-0 cursor-text resize-none"
+                  data-gramm="false"
+                  disabled={activeRoom.status !== 'racing' || finished}
+                  className="absolute inset-0 z-[5] h-full w-full opacity-0 text-[16px] cursor-text resize-none"
                 />
                 <div className="font-mono text-xl leading-[1.7] select-none pointer-events-none">
                   {activeRoom.passageText.split('').map((char, idx) => {
